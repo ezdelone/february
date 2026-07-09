@@ -13,6 +13,31 @@ pub struct Config {
     pub output_dir: PathBuf,
     /// Path to ffmpeg.exe. Defaults to "ffmpeg" (must be on PATH).
     pub ffmpeg_path: String,
+    /// Whether the replay buffer fills constantly (desktop-capture style,
+    /// like EaseUS/Medal's default mode) or only while a whitelisted game
+    /// is focused.
+    #[serde(default = "default_capture_mode")]
+    pub capture_mode: CaptureMode,
+    /// FFmpeg hardware encoder name: "h264_amf" (AMD), "h264_nvenc"
+    /// (NVIDIA), or "h264_qsv" (Intel).
+    #[serde(default = "default_hw_encoder")]
+    pub hw_encoder: String,
+}
+
+fn default_capture_mode() -> CaptureMode {
+    CaptureMode::Always
+}
+
+fn default_hw_encoder() -> String {
+    "h264_amf".to_string()
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureMode {
+    /// Buffer is always filling, regardless of what's in the foreground.
+    Always,
+    /// Buffer only fills while a whitelisted game executable is focused.
+    GameOnly,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +79,8 @@ impl Default for Config {
                 .unwrap_or_else(|| PathBuf::from("."))
                 .join("february"),
             ffmpeg_path: "ffmpeg".to_string(),
+            capture_mode: CaptureMode::Always,
+            hw_encoder: "h264_amf".to_string(),
         }
     }
 }

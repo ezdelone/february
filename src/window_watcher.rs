@@ -16,9 +16,9 @@ mod win {
     pub fn foreground_process_name() -> Option<String> {
         unsafe {
             let hwnd: HWND = GetForegroundWindow();
-if hwnd.0.is_null() {
-    return None;
-}
+            if hwnd.0.is_null() {
+                return None;
+            }
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
             if pid == 0 {

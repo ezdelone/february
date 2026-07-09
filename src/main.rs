@@ -10,6 +10,7 @@ mod tray;
 mod hotkeys;
 mod window_watcher;
 mod engine;
+mod library;
 mod ui;
 
 use std::sync::Arc;

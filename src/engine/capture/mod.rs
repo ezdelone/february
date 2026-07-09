@@ -42,12 +42,20 @@ pub fn run_capture_loop(state: Arc<AppState>, ring: Arc<RingBuffer>) {
             break;
         }
 
-        // Only actually spend CPU/GPU when a whitelisted game is
-        // foreground AND the user hasn't paused recording. This is the
-        // "Smart Active-Window Hooking" requirement: near-zero cost
-        // while browsing/idle.
-        let should_capture = state.recording_active.load(Ordering::SeqCst)
-            && state.buffer_running.load(Ordering::SeqCst);
+        // In Always mode the buffer fills continuously (desktop-capture
+        // style — this is what makes "clip even when no game is open"
+        // work). In GameOnly mode, capture is gated on a whitelisted
+        // game being focused (the "Smart Active-Window Hooking" mode,
+        // available as an opt-in for lower resource use). Either way,
+        // pausing via hotkey/tray always halts capture.
+        let mode = state.config.read().unwrap().capture_mode;
+        let should_capture = state.buffer_running.load(Ordering::SeqCst)
+            && match mode {
+                crate::config::CaptureMode::Always => true,
+                crate::config::CaptureMode::GameOnly => {
+                    state.recording_active.load(Ordering::SeqCst)
+                }
+            };
 
         if !should_capture {
             std::thread::sleep(Duration::from_millis(500));
@@ -80,15 +88,14 @@ fn run_one_capture_session(
         "desktop".into(),
     ];
 
-    // Prefer hardware encoders; NVENC first, falling back conceptually
-    // to AMF/QSV/libx264 would require a probe step (left as a TODO —
-    // for now this targets NVENC and the user can swap the encoder
-    // name in config if they're on AMD/Intel).
+    // Hardware encoder is configurable (config.hw_encoder) since which
+    // one works depends on the GPU vendor: h264_amf (AMD), h264_nvenc
+    // (NVIDIA), h264_qsv (Intel). A future version should probe
+    // `ffmpeg -encoders` once at startup and pick automatically instead
+    // of relying on the user to set this correctly.
     args.extend([
         "-c:v".into(),
-        "h264_nvenc".into(),
-        "-preset".into(),
-        "p4".into(),
+        cfg.hw_encoder.clone(),
         "-b:v".into(),
         format!("{}M", cfg.bitrate_mbps),
         "-g".into(),
@@ -124,8 +131,14 @@ fn run_one_capture_session(
             stop_ffmpeg(&mut child);
             break;
         }
-        let should_continue = state.recording_active.load(Ordering::SeqCst)
-            && state.buffer_running.load(Ordering::SeqCst);
+        let mode = state.config.read().unwrap().capture_mode;
+        let should_continue = state.buffer_running.load(Ordering::SeqCst)
+            && match mode {
+                crate::config::CaptureMode::Always => true,
+                crate::config::CaptureMode::GameOnly => {
+                    state.recording_active.load(Ordering::SeqCst)
+                }
+            };
         if !should_continue {
             stop_ffmpeg(&mut child);
             break;
